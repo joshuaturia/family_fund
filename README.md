@@ -21,6 +21,7 @@ family_fund/
 │  └─ js/app.js, js/config.js ← put your Supabase URL + anon key in config.js
 └─ supabase/
    ├─ schema.sql              ← tables, security rules, dashboard queries
+   ├─ receipts.sql            ← receipt storage bucket + rules
    ├─ cron.sql                ← reminder schedule
    ├─ config.toml             ← only used by the Supabase CLI
    └─ functions/send-reminders/index.ts
@@ -74,6 +75,14 @@ Supabase's built-in email only sends to your own team account (2/hour), so famil
 3. GitHub repo → **Settings → Pages** → Source *Deploy from a branch* → Branch `main`, folder `/docs` → Save.
    After a minute the site is at `https://YOUR-GITHUB-USERNAME.github.io/family-fund/`.
 
+### 5b. Receipt uploads
+Run `supabase/receipts.sql` once in **SQL Editor**. It creates a private storage bucket called `receipts` (free tier includes 1 GB — thousands of resized screenshots) and the rules for it:
+- admins can upload, view, replace and delete receipts;
+- members can view only the receipts for their own payments;
+- files can't be opened without signing in, and view links expire after 5 minutes.
+
+Admins attach a screenshot/PDF when confirming a payment, or later with **Attach** in the month's payment list. **View** opens it on screen for auditing. The CSV export lists each payment's receipt file name.
+
 ### 6. Reminder emails
 **a. Deploy the function** — either way works:
 
@@ -123,4 +132,4 @@ To change the days, edit the cron lines (times are UTC; 23:00 UTC = 9am PNG next
 ## Free-tier notes
 - Supabase pauses free projects after about a week with no activity. Regular use keeps it awake; if it pauses, restore it from the Supabase dashboard (data is kept).
 - Resend free: 100 emails/day, 3,000/month — plenty for ~30 members × 2 reminders a month plus login links.
-- Download a CSV each month as a simple backup.
+- Download a CSV each month as a simple backup. Receipt files live in **Storage → receipts** (one folder per member) and can be downloaded from there.

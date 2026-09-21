@@ -1,9 +1,14 @@
 // Family Fund dashboard — plain JavaScript, no build step.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_ANON_KEY, CURRENCY } from "./config.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, CURRENCY, FUND_NAME, LOGO_TEXT } from "./config.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
+
+// Branding from config.js
+$("logo-mark").textContent = LOGO_TEXT;
+$("fund-name").textContent = FUND_NAME;
+document.title = FUND_NAME;
 
 const state = {
   me: null,            // { id, full_name, role }
@@ -51,6 +56,69 @@ function fail(context, error) {
   alert(`${context}: ${error?.message ?? error}`);
 }
 
+// ---------- receipts (Supabase Storage, private bucket) ----------
+const RECEIPTS = "receipts";
+const MAX_RECEIPT = 5 * 1024 * 1024;
+
+// Shrink big photos/screenshots to max 1600px JPEG so they stay small.
+async function prepareReceipt(file) {
+  if (!file.type.startsWith("image/")) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size < 800 * 1024) return file;
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * scale);
+    c.height = Math.round(bmp.height * scale);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    return blob ? new File([blob], "receipt.jpg", { type: "image/jpeg" }) : file;
+  } catch {
+    return file;   // e.g. HEIC on browsers that can't decode it — upload as-is
+  }
+}
+
+async function uploadReceipt(memberId, paymentId, file) {
+  const f = await prepareReceipt(file);
+  if (f.size > MAX_RECEIPT) throw new Error("That file is over 5 MB. Try a screenshot instead of the original photo.");
+  const ext = (f.name.split(".").pop() || "jpg").toLowerCase();
+  const path = `${memberId}/${paymentId}.${ext}`;
+  const { error } = await sb.storage.from(RECEIPTS).upload(path, f, { upsert: true, contentType: f.type || undefined });
+  if (error) throw error;
+  return path;
+}
+
+async function showReceipt(path, title) {
+  const dlg = $("receipt-dialog");
+  $("receipt-title").textContent = title || "Receipt";
+  $("receipt-body").innerHTML = `<p class="muted">Loading…</p>`;
+  $("receipt-open").hidden = true;
+  dlg.showModal();
+  const { data, error } = await sb.storage.from(RECEIPTS).createSignedUrl(path, 300);
+  if (error) {
+    $("receipt-body").innerHTML = `<p class="msg error">Could not open this receipt: ${esc(error.message)}</p>`;
+    return;
+  }
+  const url = data.signedUrl;
+  $("receipt-body").innerHTML = /\.pdf$/i.test(path)
+    ? `<iframe src="${esc(url)}" title="Receipt PDF"></iframe>`
+    : /\.(heic|heif)$/i.test(path)
+      ? `<p class="muted">This photo format can't be shown here — use "Open full size".</p>`
+      : `<img src="${esc(url)}" alt="${esc(title || "Receipt")}">`;
+  $("receipt-open").href = url;
+  $("receipt-open").hidden = false;
+}
+$("receipt-close").addEventListener("click", () => $("receipt-dialog").close());
+$("receipt-dialog").addEventListener("click", (e) => { if (e.target.id === "receipt-dialog") e.target.close(); });
+
+function receiptCell(path, title) {
+  return path ? `<button type="button" class="link" data-receipt="${esc(path)}" data-title="${esc(title)}">View</button>` : "";
+}
+function wireReceiptButtons(root) {
+  root.querySelectorAll("[data-receipt]").forEach((b) =>
+    b.addEventListener("click", () => showReceipt(b.dataset.receipt, b.dataset.title)));
+}
+
 // ---------- auth ----------
 let handledUser;   // avoid re-loading on token refreshes
 
@@ -88,8 +156,6 @@ async function handleSession(session) {
   const s = await sb.from("settings").select("*").single();
   if (s.error) return fail("Could not load settings", s.error);
   state.settings = s.data;
-  $("fund-name").textContent = s.data.fund_name;
-  document.title = s.data.fund_name;
 
   show("dash");
   await refresh();
@@ -136,7 +202,7 @@ async function refresh() {
   const [sum, stat, mine] = await Promise.all([
     sb.rpc("monthly_summary"),
     sb.rpc("month_status", { p_period: state.period }),
-    sb.from("payments").select("period, amount, paid_on, method")
+    sb.from("payments").select("period, amount, paid_on, method, receipt_path")
       .eq("member_id", state.me.id).order("paid_on", { ascending: false }),
   ]);
   if (sum.error) return fail("Could not load monthly totals", sum.error);
@@ -215,9 +281,11 @@ function renderMine(rows) {
   const total = rows.reduce((a, r) => a + Number(r.amount), 0);
   $("my-payments").innerHTML = rows.length
     ? rows.map((r) => `<tr><td>${monthLabel(r.period)}</td><td>${fmtDate(r.paid_on)}</td>
-        <td>${esc(r.method)}</td><td class="num">${money(r.amount)}</td></tr>`).join("")
-      + `<tr><td colspan="3"><b>Total contributed</b></td><td class="num"><b>${money(total)}</b></td></tr>`
-    : `<tr><td colspan="4" class="empty">No confirmed payments yet.</td></tr>`;
+        <td>${esc(r.method)}</td><td class="num">${money(r.amount)}</td>
+        <td>${receiptCell(r.receipt_path, "My receipt — " + monthLabel(r.period))}</td></tr>`).join("")
+      + `<tr><td colspan="3"><b>Total contributed</b></td><td class="num"><b>${money(total)}</b></td><td></td></tr>`
+    : `<tr><td colspan="5" class="empty">No confirmed payments yet.</td></tr>`;
+  wireReceiptButtons($("my-payments"));
 }
 
 // ---------- admin ----------
@@ -225,7 +293,7 @@ async function loadAdmin() {
   const [mem, pays] = await Promise.all([
     sb.from("members").select("*").order("full_name"),
     sb.from("payments")
-      .select("id, amount, paid_on, method, reference, note, member:members!payments_member_id_fkey(full_name), confirmer:members!payments_confirmed_by_fkey(full_name)")
+      .select("id, member_id, amount, paid_on, method, reference, note, receipt_path, member:members!payments_member_id_fkey(full_name), confirmer:members!payments_confirmed_by_fkey(full_name)")
       .eq("period", state.period).order("paid_on"),
   ]);
   if (mem.error) return fail("Could not load members", mem.error);
@@ -251,13 +319,30 @@ async function loadAdmin() {
         <td>${fmtDate(p.paid_on)}<div class="muted small">by ${esc(p.confirmer?.full_name ?? "—")}</div></td>
         <td>${esc(p.method)}${p.reference ? `<div class="muted small">${esc(p.reference)}</div>` : ""}${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ""}</td>
         <td class="num">${money(p.amount)}</td>
-        <td><button type="button" class="btn danger" data-del="${p.id}" data-desc="${esc(money(p.amount) + " from " + (p.member?.full_name ?? ""))}">Delete</button></td>
-      </tr>`).join("") + `<tr><td colspan="3"><b>Total</b></td><td class="num"><b>${money(total)}</b></td><td></td></tr>`
-    : `<tr><td colspan="5" class="empty">No payments recorded for this month.</td></tr>`;
+        <td>${p.receipt_path
+          ? receiptCell(p.receipt_path, `${p.member?.full_name ?? ""} — ${money(p.amount)}, ${fmtDate(p.paid_on)}`)
+          : `<label class="link">Attach<input type="file" hidden accept="image/*,application/pdf" data-attach="${p.id}" data-member="${p.member_id}"></label>`}</td>
+        <td><button type="button" class="btn danger" data-del="${p.id}" data-path="${esc(p.receipt_path ?? "")}" data-desc="${esc(money(p.amount) + " from " + (p.member?.full_name ?? ""))}">Delete</button></td>
+      </tr>`).join("") + `<tr><td colspan="3"><b>Total</b></td><td class="num"><b>${money(total)}</b></td><td colspan="2"></td></tr>`
+    : `<tr><td colspan="6" class="empty">No payments recorded for this month.</td></tr>`;
+  wireReceiptButtons($("month-payments"));
+  $("month-payments").querySelectorAll("[data-attach]").forEach((inp) => inp.addEventListener("change", async () => {
+    const file = inp.files[0];
+    if (!file) return;
+    try {
+      const path = await uploadReceipt(inp.dataset.member, inp.dataset.attach, file);
+      const { error } = await sb.from("payments").update({ receipt_path: path }).eq("id", inp.dataset.attach);
+      if (error) throw error;
+      refresh();
+    } catch (err) {
+      fail("Receipt upload failed", err);
+    }
+  }));
   $("month-payments").querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
     if (!confirm(`Delete payment of ${b.dataset.desc}?`)) return;
     const { error } = await sb.from("payments").delete().eq("id", b.dataset.del);
     if (error) return fail("Delete failed", error);
+    if (b.dataset.path) await sb.storage.from(RECEIPTS).remove([b.dataset.path]);
     refresh();
   }));
 
@@ -296,15 +381,30 @@ $("pay-form").addEventListener("submit", async (e) => {
     confirmed_by: state.me.id,
   };
   if (!row.member_id) return msg("pay-msg", "Choose a family member.", "error");
+  const file = $("pay-file").files[0];
+  row.id = crypto.randomUUID();
   btn.disabled = true;
-  const { error } = await sb.from("payments").insert(row);
+  try {
+    if (file) {
+      msg("pay-msg", "Uploading receipt…");
+      row.receipt_path = await uploadReceipt(row.member_id, row.id, file);
+    }
+    const { error } = await sb.from("payments").insert(row);
+    if (error) {
+      if (row.receipt_path) await sb.storage.from(RECEIPTS).remove([row.receipt_path]);
+      throw error;
+    }
+  } catch (err) {
+    btn.disabled = false;
+    return msg("pay-msg", err.message ?? String(err), "error");
+  }
   btn.disabled = false;
-  if (error) return msg("pay-msg", error.message, "error");
   const name = state.members.find((m) => m.id === row.member_id)?.full_name;
-  msg("pay-msg", `Saved ${money(row.amount)} from ${name} for ${monthLabel(row.period)}.`, "ok");
+  msg("pay-msg", `Saved ${money(row.amount)} from ${name} for ${monthLabel(row.period)}${file ? " with receipt" : ""}.`, "ok");
   $("pay-member").value = "";
   $("pay-ref").value = "";
   $("pay-note").value = "";
+  $("pay-file").value = "";
   if (row.period !== state.period) state.period = row.period;
   refresh();
 });
@@ -327,14 +427,14 @@ $("member-form").addEventListener("submit", async (e) => {
 
 $("export-csv").addEventListener("click", async () => {
   const { data, error } = await sb.from("payments")
-    .select("period, paid_on, amount, method, reference, note, member:members!payments_member_id_fkey(full_name, email), confirmer:members!payments_confirmed_by_fkey(full_name)")
+    .select("period, paid_on, amount, method, reference, note, receipt_path, member:members!payments_member_id_fkey(full_name, email), confirmer:members!payments_confirmed_by_fkey(full_name)")
     .order("period").order("paid_on");
   if (error) return fail("Export failed", error);
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["Month", "Member", "Email", "Amount", "Date received", "Method", "Reference", "Note", "Confirmed by"].map(cell).join(",")];
+  const lines = [["Month", "Member", "Email", "Amount", "Date received", "Method", "Reference", "Note", "Confirmed by", "Receipt file"].map(cell).join(",")];
   for (const p of data) {
     lines.push([p.period.slice(0, 7), p.member?.full_name, p.member?.email, p.amount, p.paid_on,
-      p.method, p.reference, p.note, p.confirmer?.full_name].map(cell).join(","));
+      p.method, p.reference, p.note, p.confirmer?.full_name, p.receipt_path ?? ""].map(cell).join(","));
   }
   const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/csv" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: `family-fund-payments-${pngToday()}.csv` });

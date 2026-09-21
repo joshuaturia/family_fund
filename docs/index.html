@@ -9,7 +9,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="logo">P</span><span id="fund-name">Family Fund</span></div>
+    <div class="brand"><span class="logo" id="logo-mark">P</span><span id="fund-name">Family Fund</span></div>
     <div id="user-box" class="user-box" hidden>
       <span id="user-name"></span>
       <span id="user-role" class="badge"></span>
@@ -83,7 +83,7 @@
         <h2>My contributions</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Month</th><th>Date paid</th><th>Method</th><th class="num">Amount</th></tr></thead>
+            <thead><tr><th>Month</th><th>Date paid</th><th>Method</th><th class="num">Amount</th><th>Receipt</th></tr></thead>
             <tbody id="my-payments"></tbody>
           </table>
         </div>
@@ -110,6 +110,10 @@
                 </label>
               </div>
               <label>Reference / receipt no. <input type="text" id="pay-ref" placeholder="optional"></label>
+              <label>Receipt screenshot or PDF
+                <input type="file" id="pay-file" accept="image/*,application/pdf">
+                <span class="hint">Optional. Photos and screenshots are resized before upload (max 5 MB).</span>
+              </label>
               <label>Note <input type="text" id="pay-note" placeholder="optional"></label>
               <button class="btn primary" type="submit">Save payment</button>
             </form>
@@ -123,7 +127,7 @@
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Member</th><th>Received</th><th>Method / ref</th><th class="num">Amount</th><th></th></tr></thead>
+                <thead><tr><th>Member</th><th>Received</th><th>Method / ref</th><th class="num">Amount</th><th>Receipt</th><th></th></tr></thead>
                 <tbody id="month-payments"></tbody>
               </table>
             </div>
@@ -151,5 +155,15 @@
       </section>
     </section>
   </main>
+
+  <!-- Receipt viewer -->
+  <dialog id="receipt-dialog" class="receipt-dialog" aria-labelledby="receipt-title">
+    <div class="card-head">
+      <h3 id="receipt-title">Receipt</h3>
+      <button type="button" class="btn ghost small" id="receipt-close">Close</button>
+    </div>
+    <div id="receipt-body" class="receipt-body"></div>
+    <a id="receipt-open" class="small" target="_blank" rel="noopener">Open full size in a new tab</a>
+  </dialog>
 </body>
 </html>
