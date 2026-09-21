@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Family Fund</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">K</span><span id="fund-name">Family Fund</span></div>
+    <div id="user-box" class="user-box" hidden>
+      <span id="user-name"></span>
+      <span id="user-role" class="badge"></span>
+      <button id="sign-out" class="btn ghost small" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Loading -->
+    <section id="view-loading" class="center"><p class="muted">Loading…</p></section>
+
+    <!-- Login -->
+    <section id="view-login" class="center" hidden>
+      <div class="card narrow">
+        <h1>Sign in</h1>
+        <p class="muted">Enter the email address the family registered for you. We'll email you a one-time sign-in link — no password needed.</p>
+        <form id="login-form" class="stack">
+          <label>Email address
+            <input type="email" id="login-email" required autocomplete="email" placeholder="you@example.com">
+          </label>
+          <button class="btn primary" type="submit">Send sign-in link</button>
+        </form>
+        <p id="login-msg" class="msg" role="status"></p>
+      </div>
+    </section>
+
+    <!-- Dashboard -->
+    <section id="view-dash" hidden>
+      <div class="toolbar">
+        <h1 id="month-title">This month</h1>
+        <div class="month-nav">
+          <button id="prev-month" class="btn ghost" type="button" aria-label="Previous month">‹</button>
+          <input type="month" id="month-pick" aria-label="Choose month">
+          <button id="next-month" class="btn ghost" type="button" aria-label="Next month">›</button>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="card kpi">
+          <div class="kpi-label">Collected this month</div>
+          <div class="kpi-value" id="kpi-collected">–</div>
+          <div class="meter"><span id="kpi-meter"></span></div>
+          <div class="kpi-sub" id="kpi-target"></div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Members paid in full</div>
+          <div class="kpi-value" id="kpi-paid">–</div>
+          <div class="kpi-sub" id="kpi-partial"></div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Fund total to date</div>
+          <div class="kpi-value" id="kpi-total">–</div>
+          <div class="kpi-sub" id="kpi-since"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Monthly totals</h2>
+          <p class="muted small">Bars show money collected; the line marks the monthly target. Click a bar to open that month.</p>
+          <div id="chart" class="chart"></div>
+        </div>
+        <div class="card">
+          <h2>Who has paid</h2>
+          <div id="status-filter" class="chips" role="group" aria-label="Filter"></div>
+          <ul id="status-list" class="status-list"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>My contributions</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Month</th><th>Date paid</th><th>Method</th><th class="num">Amount</th></tr></thead>
+            <tbody id="my-payments"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Admin only -->
+      <section id="admin" hidden>
+        <h2 class="section-title">Admin</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Confirm a payment received</h3>
+            <form id="pay-form" class="stack">
+              <label>Family member <select id="pay-member" required></select></label>
+              <div class="row">
+                <label>Counts towards month <input type="month" id="pay-period" required></label>
+                <label>Amount (K) <input type="number" id="pay-amount" min="1" step="0.01" required></label>
+              </div>
+              <div class="row">
+                <label>Date received <input type="date" id="pay-date" required></label>
+                <label>Method
+                  <select id="pay-method">
+                    <option>Bank transfer</option><option>Mobile money</option><option>Cash</option><option>Other</option>
+                  </select>
+                </label>
+              </div>
+              <label>Reference / receipt no. <input type="text" id="pay-ref" placeholder="optional"></label>
+              <label>Note <input type="text" id="pay-note" placeholder="optional"></label>
+              <button class="btn primary" type="submit">Save payment</button>
+            </form>
+            <p id="pay-msg" class="msg" role="status"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Payments for <span id="admin-month"></span></h3>
+              <button id="export-csv" class="btn ghost small" type="button">Export all (CSV)</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Member</th><th>Received</th><th>Method / ref</th><th class="num">Amount</th><th></th></tr></thead>
+                <tbody id="month-payments"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Family members</h3>
+          <form id="member-form" class="row add-member">
+            <label>Full name <input type="text" id="mem-name" required></label>
+            <label>Email <input type="email" id="mem-email" required></label>
+            <label>Role
+              <select id="mem-role"><option value="member">Member</option><option value="admin">Admin</option></select>
+            </label>
+            <button class="btn primary" type="submit">Add member</button>
+          </form>
+          <p id="mem-msg" class="msg" role="status"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Active</th></tr></thead>
+              <tbody id="members-table"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

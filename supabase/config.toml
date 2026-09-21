@@ -1,0 +1,7 @@
+# Used only if you deploy with the Supabase CLI.
+project_id = "family-fund"
+
+# The reminder function is protected by its own CRON_SECRET header,
+# not by a user login, so JWT verification is switched off.
+[functions.send-reminders]
+verify_jwt = false
