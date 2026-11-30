@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Table view · Polume Family Fund</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/table.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" style="color: inherit; text-decoration: none"><span class="logo" id="logo-mark">P</span><span id="fund-name">Polume Family Fund</span></a>
+    <div id="user-box" class="user-box" hidden>
+      <div class="user-row">
+        <span id="user-name"></span>
+        <span id="user-role" class="badge"></span>
+        <button id="sign-out" class="btn ghost small" type="button">Sign out</button>
+      </div>
+      <div class="user-actions">
+        <a href="./" class="btn ghost small">Back to dashboard</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="view-loading" class="center"><p class="muted">Loading…</p></section>
+
+    <!-- Not signed in, or not an admin -->
+    <section id="view-blocked" class="center" hidden>
+      <div class="card narrow">
+        <h2 id="blocked-title">Sign in to see the table view</h2>
+        <p id="blocked-text" class="muted">Sign in on the dashboard first, then come back here.</p>
+        <a href="./" class="btn primary">Go to the dashboard</a>
+      </div>
+    </section>
+
+    <section id="view-table" hidden>
+      <div class="toolbar">
+        <p class="muted">Every contribution logged by admins, newest first</p>
+        <h1>Table view</h1>
+      </div>
+
+      <div class="card filters">
+        <div class="filter-row">
+          <label>Member
+            <select id="f-member"><option value="">All members</option></select>
+          </label>
+          <label>From <input type="date" id="f-from"></label>
+          <label>To <input type="date" id="f-to"></label>
+          <button id="f-clear" class="btn ghost" type="button">Clear filters</button>
+        </div>
+        <div id="f-quick" class="chips" role="group" aria-label="Date range">
+          <button type="button" class="chip" data-range="this-month">This month</button>
+          <button type="button" class="chip" data-range="last-month">Last month</button>
+          <button type="button" class="chip" data-range="last-3">Last 3 months</button>
+          <button type="button" class="chip" data-range="this-year">This year</button>
+          <button type="button" class="chip" data-range="all">All time</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="card kpi">
+          <div class="kpi-label">Contributors</div>
+          <div class="kpi-value" id="s-people">–</div>
+          <div class="kpi-sub" id="s-people-sub"></div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Entries</div>
+          <div class="kpi-value" id="s-entries">–</div>
+          <div class="kpi-sub" id="s-entries-sub"></div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Total amount</div>
+          <div class="kpi-value" id="s-total">–</div>
+          <div class="kpi-sub" id="s-total-sub"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Entries</h2>
+          <div class="export-actions">
+            <button id="export-view" class="btn ghost small" type="button">Export current view (CSV)</button>
+            <button id="export-all" class="btn ghost small" type="button">Export all data (CSV)</button>
+          </div>
+        </div>
+        <p id="export-msg" class="msg" role="status"></p>
+        <div class="table-wrap">
+          <table class="entries">
+            <thead><tr><th>User</th><th>Logged by</th><th>Date</th><th class="num">Amount</th><th>Receipt</th></tr></thead>
+            <tbody id="entries"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Receipt viewer -->
+  <dialog id="receipt-dialog" class="receipt-dialog" aria-labelledby="receipt-title">
+    <div class="card-head">
+      <h3 id="receipt-title">Receipt</h3>
+      <button type="button" class="btn ghost small" id="receipt-close">Close</button>
+    </div>
+    <div id="receipt-body" class="receipt-body"></div>
+    <a id="receipt-open" class="small" target="_blank" rel="noopener">Open full size in a new tab</a>
+  </dialog>
+</body>
+</html>

@@ -1,17 +1,13 @@
 // Polume Family Fund dashboard — plain JavaScript, no build step.
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_ANON_KEY, CURRENCY, FUND_NAME, LOGO_TEXT } from "./config.js";
-import { buildSummaryPdf, buildMemberCsv } from "./reports.js";
+import { CURRENCY, FUND_NAME } from "./config.js";
+import { buildSummaryPdf } from "./reports.js";
+import {
+  sb, $, RECEIPTS, PDF_LIB_URL, applyBranding, pngToday, money, monthLabel, esc, fmtDate, msg, fail,
+  download, showReceipt, initReceiptDialog, receiptCell, wireReceiptButtons,
+} from "./common.js";
 
-const PDF_LIB_URL = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm";   // loaded only when a PDF is made
-
-const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-const $ = (id) => document.getElementById(id);
-
-// Branding from config.js
-$("logo-mark").textContent = LOGO_TEXT;
-$("fund-name").textContent = FUND_NAME;
-document.title = FUND_NAME;
+applyBranding();
+initReceiptDialog();
 
 // A receipt link from the CSV report (…/?receipt=<path>). Remember it so it
 // still opens after signing in, then tidy the address bar.
@@ -42,44 +38,17 @@ const state = {
 };
 
 // ---------- helpers ----------
-function pngToday() {               // YYYY-MM-DD in Port Moresby (UTC+10)
-  return new Date(Date.now() + 10 * 3600 * 1000).toISOString().slice(0, 10);
-}
-function money(n) {
-  return CURRENCY + Number(n || 0).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-function monthLabel(p, short = false) {
-  const [y, m] = p.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-GB",
-    short ? { month: "short", timeZone: "UTC" } : { month: "long", year: "numeric", timeZone: "UTC" });
-}
 function shiftMonth(p, delta) {
   const [y, m] = p.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1 + delta, 1));
   return d.toISOString().slice(0, 10);
 }
-function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-function fmtDate(d) {
-  return d ? new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
-}
 function show(view) {
   for (const v of ["loading", "login", "dash"]) $("view-" + v).hidden = v !== view;
   $("month-nav").hidden = view !== "dash";
 }
-function msg(id, text, kind = "") {
-  const el = $(id);
-  el.textContent = text;
-  el.className = "msg " + kind;
-}
-function fail(context, error) {
-  console.error(context, error);
-  alert(`${context}: ${error?.message ?? error}`);
-}
 
 // ---------- receipts (Supabase Storage, private bucket) ----------
-const RECEIPTS = "receipts";
 const MAX_RECEIPT = 5 * 1024 * 1024;
 
 // Shrink big photos/screenshots to max 1600px JPEG so they stay small.
@@ -110,36 +79,7 @@ async function uploadReceipt(memberId, paymentId, file) {
   return path;
 }
 
-async function showReceipt(path, title) {
-  const dlg = $("receipt-dialog");
-  $("receipt-title").textContent = title || "Receipt";
-  $("receipt-body").innerHTML = `<p class="muted">Loading…</p>`;
-  $("receipt-open").hidden = true;
-  dlg.showModal();
-  const { data, error } = await sb.storage.from(RECEIPTS).createSignedUrl(path, 300);
-  if (error) {
-    $("receipt-body").innerHTML = `<p class="msg error">Could not open this receipt: ${esc(error.message)}</p>`;
-    return;
-  }
-  const url = data.signedUrl;
-  $("receipt-body").innerHTML = /\.pdf$/i.test(path)
-    ? `<iframe src="${esc(url)}" title="Receipt PDF"></iframe>`
-    : /\.(heic|heif)$/i.test(path)
-      ? `<p class="muted">This photo format can't be shown here — use "Open full size".</p>`
-      : `<img src="${esc(url)}" alt="${esc(title || "Receipt")}">`;
-  $("receipt-open").href = url;
-  $("receipt-open").hidden = false;
-}
-$("receipt-close").addEventListener("click", () => $("receipt-dialog").close());
-$("receipt-dialog").addEventListener("click", (e) => { if (e.target.id === "receipt-dialog") e.target.close(); });
 
-function receiptCell(path, title) {
-  return path ? `<button type="button" class="link" data-receipt="${esc(path)}" data-title="${esc(title)}">View</button>` : "";
-}
-function wireReceiptButtons(root) {
-  root.querySelectorAll("[data-receipt]").forEach((b) =>
-    b.addEventListener("click", () => showReceipt(b.dataset.receipt, b.dataset.title)));
-}
 
 // ---------- auth ----------
 let handledUser;   // avoid re-loading on token refreshes
@@ -241,7 +181,6 @@ async function refresh() {
   renderChart();
   renderStatus();
   renderMine(mine.data);
-  fillReportRange();
   if (state.me.role === "admin") await loadAdmin();
 }
 
@@ -454,78 +393,35 @@ $("member-form").addEventListener("submit", async (e) => {
 });
 
 
-// ---------- reports ----------
-// PDF of monthly totals: any signed-in member (it has no individual amounts).
-// CSV of every member's contributions: admins only (the database refuses anyone else).
-function reportRange() {
-  const from = $("report-from").value, to = $("report-to").value;
-  if (!from || !to) throw new Error("Choose the first and last month for the report.");
-  if (from > to) throw new Error("The first month is after the last month.");
-  return { from: from + "-01", to: to + "-01" };
-}
-function fillReportRange() {
-  if ($("report-from").value && $("report-to").value) return;   // keep the user's choice
-  const first = state.summary[0]?.period ?? state.settings.start_month;
-  $("report-from").value = first.slice(0, 7);
-  $("report-to").value = pngToday().slice(0, 7);
-}
-function download(name, blob) {
-  const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-async function runReport(btn, work) {
+// ---------- export summary (title bar) ----------
+// PDF of monthly totals from the start of the fund to this month. It has no
+// individual amounts, so any signed-in member can download it.
+$("export-summary").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const label = btn.textContent;
   btn.disabled = true;
-  msg("report-msg", "Preparing…");
+  btn.textContent = "Preparing…";
   try {
-    msg("report-msg", await work(), "ok");
+    const { data, error } = await sb.rpc("monthly_summary");
+    if (error) throw error;
+    const thisMonth = pngToday().slice(0, 7) + "-01";
+    const rows = data.filter((r) => r.period <= thisMonth);
+    const PDFLib = await import(PDF_LIB_URL);
+    const bytes = await buildSummaryPdf(PDFLib, {
+      fundName: FUND_NAME,
+      currency: CURRENCY,
+      target: Number(state.settings.monthly_target),
+      rows,
+      currentPeriod: thisMonth,
+      generatedOn: fmtDate(pngToday()),
+      generatedBy: state.me.full_name,
+    });
+    const stamp = rows.length ? `${rows[0].period.slice(0, 7)}_to_${thisMonth.slice(0, 7)}` : thisMonth.slice(0, 7);
+    download(`polume-family-fund-summary-${stamp}.pdf`, new Blob([bytes], { type: "application/pdf" }));
   } catch (err) {
-    console.error(err);
-    msg("report-msg", err.message ?? String(err), "error");
+    fail("Could not make the summary", err);
   } finally {
     btn.disabled = false;
+    btn.textContent = label;
   }
-}
-const fileStamp = ({ from, to }) => `${from.slice(0, 7)}_to_${to.slice(0, 7)}`;
-
-$("report-pdf").addEventListener("click", (e) => runReport(e.currentTarget, async () => {
-  const range = reportRange();
-  const { data, error } = await sb.rpc("monthly_summary");
-  if (error) throw error;
-  const rows = data.filter((r) => r.period >= range.from && r.period <= range.to);
-  const PDFLib = await import(PDF_LIB_URL);
-  const bytes = await buildSummaryPdf(PDFLib, {
-    fundName: FUND_NAME,
-    currency: CURRENCY,
-    target: Number(state.settings.monthly_target),
-    rows,
-    currentPeriod: pngToday().slice(0, 7) + "-01",
-    generatedOn: fmtDate(pngToday()),
-    generatedBy: state.me.full_name,
-  });
-  download(`polume-family-fund-report-${fileStamp(range)}.pdf`, new Blob([bytes], { type: "application/pdf" }));
-  return `PDF downloaded (${rows.length} month${rows.length === 1 ? "" : "s"}).`;
-}));
-
-$("report-csv").addEventListener("click", (e) => runReport(e.currentTarget, async () => {
-  const range = reportRange();
-  const [mem, pays] = await Promise.all([
-    sb.from("members").select("id, full_name, email, active, created_at"),
-    sb.from("payments")
-      .select("member_id, period, paid_on, amount, method, reference, note, receipt_path, confirmer:members!payments_confirmed_by_fkey(full_name)"),
-  ]);
-  if (mem.error) throw mem.error;
-  if (pays.error) throw pays.error;
-  const site = location.origin + location.pathname;
-  const csv = buildMemberCsv({
-    members: mem.data,
-    payments: pays.data,
-    ...range,
-    receiptLink: (path) => `${site}?receipt=${encodeURIComponent(path)}`,
-  });
-  download(`polume-family-fund-contributions-${fileStamp(range)}.csv`, new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  return "CSV downloaded. Its receipt links open the dashboard and need an admin sign-in.";
-}));
+});

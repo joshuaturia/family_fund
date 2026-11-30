@@ -1,6 +1,6 @@
 // Polume Family Fund — report builders (no DOM, so they can be tested on their own).
 //   buildSummaryPdf()  → PDF of monthly totals against the family target (no names or amounts per person)
-//   buildMemberCsv()   → admin-only CSV of every logged contribution, per member, with receipt links
+//   buildEntriesCsv()  → admin-only CSV of logged contributions (table view), with receipt links
 
 // ---------- shared helpers ----------
 export function moneyText(n, currency = "K") {
@@ -10,7 +10,6 @@ export function monthText(period) {
   const [y, m] = period.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 }
-const inRange = (period, from, to) => period >= from && period <= to;   // all "YYYY-MM-01" strings
 
 // ---------- PDF: monthly aggregates ----------
 // PDFLib: the pdf-lib module (passed in so the browser can load it from a CDN only when needed)
@@ -157,47 +156,27 @@ export async function buildSummaryPdf(PDFLib, {
   return doc.save();
 }
 
-// ---------- CSV: every member's contributions ----------
-// members:  all rows from the members table (id, full_name, email, active, created_at)
-// payments: ALL payments (used for "total since joining"); rows shown are limited to from..to
-// receiptLink(path) → URL for a receipt, or "" when there is none
-export function buildMemberCsv({ members, payments, from, to, receiptLink }) {
+// ---------- CSV: contribution entries (table view) ----------
+// rows: payments with member { full_name, email } and confirmer { full_name }, already filtered and sorted
+// receiptLink(path) → URL for a receipt
+export function buildEntriesCsv(rows, receiptLink) {
   const cell = (v) => {
     let s = String(v ?? "");
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;           // stop spreadsheets treating text as a formula
     return `"${s.replace(/"/g, '""')}"`;
   };
-  const num = (n) => Number(n || 0).toFixed(2);
-
-  const header = ["Member", "Email", "Member status", "Added to fund", "Month", "Date received", "Amount (K)",
-    "Method", "Reference", "Note", "Confirmed by", "Member total in this report (K)",
-    "Member total since joining (K)", "Receipt link"];
+  const header = ["User", "Email", "Logged by", "Date received", "Counts towards month", "Amount (K)",
+    "Method", "Reference", "Note", "Receipt link"];
   const lines = [header.map(cell).join(",")];
-
-  const byMember = new Map(members.map((m) => [m.id, []]));
-  for (const p of payments) byMember.get(p.member_id)?.push(p);
-
-  const sorted = [...members].sort((a, b) => a.full_name.localeCompare(b.full_name));
-  let grand = 0, grandAll = 0;
-  for (const m of sorted) {
-    const all = byMember.get(m.id) ?? [];
-    const shown = all.filter((p) => inRange(p.period, from, to))
-      .sort((a, b) => a.period.localeCompare(b.period) || String(a.paid_on).localeCompare(String(b.paid_on)));
-    const sinceJoining = all.reduce((a, p) => a + Number(p.amount), 0);
-    const inReport = shown.reduce((a, p) => a + Number(p.amount), 0);
-    grand += inReport; grandAll += sinceJoining;
-    const base = [m.full_name, m.email, m.active ? "Active" : "Inactive", String(m.created_at ?? "").slice(0, 10)];
-    if (!shown.length) {
-      lines.push([...base, "", "", "", "", "", "No contributions logged in this period", "", num(0), num(sinceJoining), ""].map(cell).join(","));
-      continue;
-    }
-    for (const p of shown) {
-      lines.push([...base, p.period.slice(0, 7), p.paid_on, num(p.amount), p.method, p.reference, p.note,
-        p.confirmer?.full_name, num(inReport), num(sinceJoining), p.receipt_path ? receiptLink(p.receipt_path) : ""]
-        .map(cell).join(","));
-    }
+  let total = 0;
+  for (const p of rows) {
+    total += Number(p.amount);
+    lines.push([p.member?.full_name, p.member?.email, p.confirmer?.full_name, p.paid_on, p.period.slice(0, 7),
+      Number(p.amount).toFixed(2), p.method, p.reference, p.note, p.receipt_path ? receiptLink(p.receipt_path) : ""]
+      .map(cell).join(","));
   }
-  lines.push(["ALL MEMBERS", "", "", "", `${from.slice(0, 7)} to ${to.slice(0, 7)}`, "", num(grand), "", "", "", "",
-    num(grand), num(grandAll), ""].map(cell).join(","));
-  return "﻿" + lines.join("\r\n");   // BOM so Excel reads it as UTF-8
+  const people = new Set(rows.map((p) => p.member_id)).size;
+  lines.push([`TOTAL (${rows.length} entries, ${people} contributors)`, "", "", "", "", total.toFixed(2), "", "", "", ""]
+    .map(cell).join(","));
+  return "\uFEFF" + lines.join("\r\n");   // BOM so Excel reads it as UTF-8
 }

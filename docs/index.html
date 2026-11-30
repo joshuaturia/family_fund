@@ -19,9 +19,15 @@
       <button id="next-month" class="btn ghost" type="button" aria-label="Next month">›</button>
     </nav>
     <div id="user-box" class="user-box" hidden>
-      <span id="user-name"></span>
-      <span id="user-role" class="badge"></span>
-      <button id="sign-out" class="btn ghost small" type="button">Sign out</button>
+      <div class="user-row">
+        <span id="user-name"></span>
+        <span id="user-role" class="badge"></span>
+        <button id="sign-out" class="btn ghost small" type="button">Sign out</button>
+      </div>
+      <div class="user-actions">
+        <button id="export-summary" class="btn ghost small" type="button">Export summary</button>
+        <a href="table.html" class="btn ghost small admin-only">Table view</a>
+      </div>
     </div>
   </header>
 
@@ -91,18 +97,6 @@
             <tbody id="my-payments"></tbody>
           </table>
         </div>
-      </div>
-
-      <div class="card">
-        <h2>Reports</h2>
-        <p class="muted small">Download a report for any range of months. The PDF shows monthly totals against the family's monthly target, with no individual amounts.<span class="admin-only"> The CSV lists every member's logged contributions, their totals and receipt links (admins only — keep it private).</span></p>
-        <div class="row report-row">
-          <label>From <input type="month" id="report-from" required></label>
-          <label>To <input type="month" id="report-to" required></label>
-          <button id="report-pdf" class="btn primary" type="button">Download PDF summary</button>
-          <button id="report-csv" class="btn ghost admin-only" type="button">Download member CSV</button>
-        </div>
-        <p id="report-msg" class="msg" role="status"></p>
       </div>
 
       <!-- Admin only -->
