@@ -2,8 +2,8 @@
 
 A small, free-tier web app for tracking the family's contributions towards Uncle Cholai's medical costs. The family's target is a fixed **K7,000 per month in total** — it doesn't change with the number of members, and there is no set amount per person.
 
-- **Members** sign in with an email link and see: the month's total against the K7,000 target, who has contributed / not yet (no amounts), the monthly totals chart, their own payment history, and a downloadable PDF summary of monthly totals.
-- **Admins** are the only people who log contributions. They also see amounts per person, manage the members list, and can download a CSV of every member's contributions with receipt links.
+- **Members** sign in with an email link and see: the month's total against the K7,000 target, who has contributed / not yet (no amounts), the monthly totals chart, their own payment history, and an *Export summary* button for a PDF of monthly totals.
+- **Admins** are the only people who log contributions. They also see amounts per person, manage the members list, and have a **Table view** page of every logged contribution, with filters and CSV export.
 - **Reminders** go out automatically at 9am PNG time on the 14th (fortnight) and 28th (end of month) to every member who hasn't sent a contribution yet that month. Admins get a summary of the month against the K7,000 target.
 
 | Part | Service (free tier) |
@@ -16,9 +16,10 @@ A small, free-tier web app for tracking the family's contributions towards Uncle
 ```
 family_fund/
 ├─ docs/                      ← the website (GitHub Pages serves this folder)
-│  ├─ index.html
+│  ├─ index.html             ← the dashboard
+│  ├─ table.html             ← table view (admins only)
 │  ├─ css/styles.css
-│  └─ js/app.js, js/reports.js, js/config.js ← put your Supabase URL + anon key in config.js
+│  └─ js/app.js, js/table.js, js/common.js, js/reports.js, js/config.js ← put your Supabase URL + anon key in config.js
 └─ supabase/
    ├─ schema.sql              ← tables, security rules, dashboard queries
    ├─ receipts.sql            ← receipt storage bucket + rules
@@ -123,9 +124,10 @@ To change the days, edit the cron lines (times are UTC; 23:00 UTC = 9am PNG next
 - **Confirming a payment**: Admin panel → choose member, the month it counts towards, amount, date received, method and receipt number → *Save payment*.
   Members can give any amount. Anyone with at least one contribution logged for the month shows as **Contributed**; everyone else shows **Not yet**. All contributions add up towards the family's K7,000 for that month.
 - **Changing the target or start month**: Table Editor → `settings` (single row). `monthly_target` is the family total for the month.
-- **Reports** (dashboard → *Reports*): pick the first and last month, then
-  - *Download PDF summary* — monthly totals against the K7,000 target, months the target was met, and how many members contributed. No individual amounts, so any member can download it.
-  - *Download member CSV* (admins only) — one row per logged contribution, grouped by member, with each member's total for the report period, total since joining, and a link to the receipt if one was attached. Receipt links open the dashboard and only work for a signed-in admin. The CSV contains everyone's amounts, so keep it private.
+- **Export summary** (title bar, any member): downloads a PDF of monthly totals from the start of the fund to this month, against the K7,000 target, with the months the target was met and how many members contributed. No individual amounts.
+- **Table view** (title bar, admins only): every logged contribution, newest first, showing user, logged by, date, amount and receipt.
+  - Filter by member, by date (From / To), or with the quick ranges: this month, last month, last 3 months, this year, all time. The cards above the table show how many people contributed, how many entries there are and the total for the current filters.
+  - *Export current view (CSV)* saves just what the filters show; *Export all data (CSV)* saves everything. Receipt links in the CSV open the dashboard and only work for a signed-in admin. The CSV contains everyone's amounts, so keep it private.
 
 ## Updating an existing install
 If your database was set up before the fixed K7,000 family target, run `supabase/collective-target.sql` once in **SQL Editor**. Then redeploy the `send-reminders` function with the new `index.ts`, and re-run `supabase/cron.sql` (after filling in step 2) so the reminders go out on the 14th and 28th.
@@ -141,4 +143,4 @@ The dashboard needs a reasonably up-to-date browser: Chrome, Edge, Firefox or Sa
 ## Free-tier notes
 - Supabase pauses free projects after about a week with no activity. Regular use keeps it awake; if it pauses, restore it from the Supabase dashboard (data is kept).
 - Resend free: 100 emails/day, 3,000/month — plenty for ~30 members × 2 reminders a month plus login links.
-- Download a CSV each month as a simple backup. Receipt files live in **Storage → receipts** (one folder per member) and can be downloaded from there.
+- Use *Table view → Export all data (CSV)* each month as a simple backup. Receipt files live in **Storage → receipts** (one folder per member) and can be downloaded from there.

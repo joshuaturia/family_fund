@@ -53,7 +53,9 @@ a:hover { color: var(--text); }
 .month-nav { grid-area: nav; display: flex; gap: 8px; align-items: center; }
 .month-nav input { width: 180px; text-align: center; }
 .month-nav .btn { width: 44px; padding: 0; font-size: 1.1rem; background: rgba(255, 255, 255, .1); }
-.user-box { grid-area: user; justify-self: end; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.user-box { grid-area: user; justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; white-space: nowrap; }
+.user-row, .user-actions { display: flex; align-items: center; gap: 10px; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .badge { font-size: .75rem; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--text); text-transform: capitalize; }
 
 main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
@@ -113,7 +115,6 @@ tfoot td { font-weight: 600; border-bottom: 0; }
 .stack { display: grid; gap: 14px; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .add-member { grid-template-columns: 1.2fr 1.4fr .8fr auto; align-items: end; }
-.report-row { grid-template-columns: 1fr 1fr auto auto; align-items: end; }
 label { display: grid; gap: 6px; font-size: .9rem; color: var(--muted); }
 input, select { font: inherit; color: var(--text); background: var(--glass-strong); border: 1px solid rgba(255, 255, 255, .35); border-radius: 10px; padding: 10px 12px; min-height: 44px; width: 100%; min-width: 0; }
 select option { background: var(--bg); color: var(--text); }
@@ -129,6 +130,16 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .chip:focus-visib
 .msg { min-height: 1.2em; font-size: .9rem; margin: .5rem 0 0; }
 .msg.ok { color: var(--ok); }
 .msg.error { color: var(--danger); }
+
+/* Table view */
+.filters { display: grid; gap: 14px; }
+.filter-row { display: grid; grid-template-columns: minmax(200px, 1.4fr) 1fr 1fr auto; gap: 12px; align-items: end; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 18px; }
+.stats .card { margin-bottom: 0; }
+.entries td.num, .entries th.num { white-space: nowrap; }
+.entries tbody tr:hover td { background: rgba(255, 255, 255, .05); }
+.entries .sub { display: block; font-size: .8rem; color: var(--muted); }
+.export-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* Receipts */
 .hint { font-size: .8rem; color: var(--muted); }
@@ -150,11 +161,11 @@ label.link { display: inline; color: var(--link); }
   .topbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand user" "nav nav"; }
   .month-nav { justify-self: center; }
   .grid-2, #admin .grid-2 { grid-template-columns: 1fr; }
-  .add-member, .report-row { grid-template-columns: 1fr 1fr; }
+  .add-member, .filter-row { grid-template-columns: 1fr 1fr; }
   .user-box #user-name { display: none; }
 }
 @media (max-width: 520px) {
-  .kpis, .row, .add-member, .report-row { grid-template-columns: 1fr; }
+  .kpis, .stats, .row, .add-member, .filter-row { grid-template-columns: 1fr; }
   main { padding: 24px 14px 48px; }
   h1 { font-size: 2.1rem; }
   .month-nav input { width: 170px; }
