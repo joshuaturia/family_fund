@@ -66,6 +66,7 @@ function fmtDate(d) {
 }
 function show(view) {
   for (const v of ["loading", "login", "dash"]) $("view-" + v).hidden = v !== view;
+  $("month-nav").hidden = view !== "dash";
 }
 function msg(id, text, kind = "") {
   const el = $(id);
