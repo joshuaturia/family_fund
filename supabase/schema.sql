@@ -9,8 +9,8 @@
 -- ---------------------------------------------------------------------
 create table if not exists public.settings (
   id             int primary key default 1 check (id = 1),   -- single row
-  fund_name      text          not null default 'Family Fund',
-  monthly_target numeric(10,2) not null default 100,           -- K100/month (K50/fortnight)
+  fund_name      text          not null default 'Polume Family Fund',
+  monthly_target numeric(10,2) not null default 7000,          -- K7,000/month for the whole family (fixed)
   start_month    date          not null default date '2026-10-01'
 );
 insert into public.settings (id) values (1) on conflict (id) do nothing;
@@ -113,43 +113,45 @@ language sql stable security definer set search_path = public as $$
   where m.email = public.auth_email() and m.active
 $$;
 
--- Paid / partial / unpaid for every active member in one month. No amounts.
+-- Contributed / not yet for one month. No amounts.
+--    Lists every active member, plus anyone since deactivated who
+--    contributed that month (so past months stay complete).
 create or replace function public.month_status(p_period date)
 returns table (member_id uuid, full_name text, status text, is_me boolean)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 declare
-  v_target numeric;
+  v_period date := date_trunc('month', p_period)::date;
 begin
   if not public.is_member() then
     raise exception 'not authorised';
   end if;
-  select s.monthly_target into v_target from settings s where s.id = 1;
 
   return query
   select m.id,
          m.full_name,
-         case when coalesce(sum(p.amount), 0) >= v_target then 'paid'
-              when coalesce(sum(p.amount), 0) > 0          then 'partial'
-              else 'unpaid' end,
+         case when coalesce(sum(p.amount), 0) > 0 then 'paid' else 'unpaid' end,
          m.email = public.auth_email()
   from members m
   left join payments p
          on p.member_id = m.id
-        and p.period = date_trunc('month', p_period)::date
-  where m.active
-  group by m.id, m.full_name, m.email
+        and p.period = v_period
+  group by m.id, m.full_name, m.email, m.active
+  having m.active or coalesce(sum(p.amount), 0) > 0
   order by m.full_name;
 end $$;
 
--- One row per month since the fund started: total collected, how many
--- members paid in full, and the target for that month.
+-- One row per month: total collected, how many members contributed,
+--    and the fixed family target for the month.
+--    Starts at the fund start month or the earliest payment, whichever
+--    is earlier.
 create or replace function public.monthly_summary()
 returns table (period date, total numeric, paid_count int, member_count int, target_total numeric)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 declare
   s        public.settings;
+  v_start  date;
   v_end    date;
   v_active int;
 begin
@@ -158,15 +160,16 @@ begin
   end if;
   select * into s from settings where id = 1;
   select count(*)::int into v_active from members where active;
+  v_start := least(s.start_month, coalesce((select min(p.period) from payments p), s.start_month));
   v_end := greatest(
     date_trunc('month', now() at time zone 'Pacific/Port_Moresby')::date,
-    coalesce((select max(p.period) from payments p), s.start_month),
-    s.start_month);
+    coalesce((select max(p.period) from payments p), v_start),
+    v_start);
 
   return query
   with months as (
     select gs::date as period
-    from generate_series(s.start_month::timestamp, v_end::timestamp, interval '1 month') gs
+    from generate_series(v_start::timestamp, v_end::timestamp, interval '1 month') gs
   ),
   per_member as (
     select p.period, p.member_id, sum(p.amount) as amt
@@ -175,9 +178,9 @@ begin
   )
   select mo.period,
          coalesce(sum(pm.amt), 0)::numeric,
-         (count(pm.member_id) filter (where pm.amt >= s.monthly_target))::int,
+         (count(pm.member_id) filter (where pm.amt > 0))::int,
          v_active,
-         (v_active * s.monthly_target)::numeric
+         s.monthly_target::numeric
   from months mo
   left join per_member pm on pm.period = mo.period
   group by mo.period

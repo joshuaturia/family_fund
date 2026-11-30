@@ -1,6 +1,9 @@
-// Family Fund dashboard — plain JavaScript, no build step.
+// Polume Family Fund dashboard — plain JavaScript, no build step.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, CURRENCY, FUND_NAME, LOGO_TEXT } from "./config.js";
+import { buildSummaryPdf, buildMemberCsv } from "./reports.js";
+
+const PDF_LIB_URL = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm";   // loaded only when a PDF is made
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
@@ -9,6 +12,24 @@ const $ = (id) => document.getElementById(id);
 $("logo-mark").textContent = LOGO_TEXT;
 $("fund-name").textContent = FUND_NAME;
 document.title = FUND_NAME;
+
+// A receipt link from the CSV report (…/?receipt=<path>). Remember it so it
+// still opens after signing in, then tidy the address bar.
+const PENDING_RECEIPT = "fund-pending-receipt";
+{
+  const r = new URLSearchParams(location.search).get("receipt");
+  if (r) {
+    try { localStorage.setItem(PENDING_RECEIPT, r); } catch { /* storage blocked: link won't survive sign-in */ }
+    history.replaceState(null, "", location.pathname + location.hash);
+  }
+}
+function takePendingReceipt() {
+  try {
+    const r = localStorage.getItem(PENDING_RECEIPT);
+    localStorage.removeItem(PENDING_RECEIPT);
+    return r;
+  } catch { return null; }
+}
 
 const state = {
   me: null,            // { id, full_name, role }
@@ -152,6 +173,7 @@ async function handleSession(session) {
   $("user-role").textContent = state.me.role;
   $("user-box").hidden = false;
   $("admin").hidden = state.me.role !== "admin";
+  document.querySelectorAll(".admin-only").forEach((el) => { el.hidden = state.me.role !== "admin"; });
 
   const s = await sb.from("settings").select("*").single();
   if (s.error) return fail("Could not load settings", s.error);
@@ -159,6 +181,9 @@ async function handleSession(session) {
 
   show("dash");
   await refresh();
+
+  const pending = takePendingReceipt();
+  if (pending) showReceipt(pending, "Receipt");
 }
 
 $("login-form").addEventListener("submit", async (e) => {
@@ -215,6 +240,7 @@ async function refresh() {
   renderChart();
   renderStatus();
   renderMine(mine.data);
+  fillReportRange();
   if (state.me.role === "admin") await loadAdmin();
 }
 
@@ -222,17 +248,18 @@ function renderKpis() {
   const target = Number(state.settings.monthly_target);
   const row = state.summary.find((r) => r.period === state.period);
   const collected = Number(row?.total ?? 0);
-  const goal = state.status.length * target;
-  const pct = goal ? Math.min(100, (collected / goal) * 100) : 0;
-  const paid = state.status.filter((s) => s.status === "paid").length;
-  const partial = state.status.filter((s) => s.status === "partial").length;
+  const pct = target ? (collected / target) * 100 : 0;
+  const remaining = target - collected;
+  const contributed = state.status.filter((s) => s.status === "paid").length;
   const total = state.summary.reduce((a, r) => a + Number(r.total), 0);
 
   $("kpi-collected").textContent = money(collected);
-  $("kpi-meter").style.width = pct + "%";
-  $("kpi-target").textContent = `${Math.round(pct)}% of ${money(goal)} target (${money(target)} × ${state.status.length})`;
-  $("kpi-paid").textContent = `${paid} / ${state.status.length}`;
-  $("kpi-partial").textContent = partial ? `${partial} part-paid` : " ";
+  $("kpi-meter").style.width = Math.min(100, pct) + "%";
+  $("kpi-target").textContent = remaining > 0
+    ? `${Math.round(pct)}% of the ${money(target)} target · ${money(remaining)} still needed`
+    : `Target of ${money(target)} reached (${Math.round(pct)}%)`;
+  $("kpi-paid").textContent = `${contributed} / ${state.status.length}`;
+  $("kpi-partial").textContent = "have contributed this month";
   $("kpi-total").textContent = money(total);
   $("kpi-since").textContent = `Since ${monthLabel(state.settings.start_month)}`;
 }
@@ -246,7 +273,7 @@ function renderChart() {
     const h = (Number(r.total) / max) * 100;
     const t = (Number(r.target_total) / max) * 100;
     return `<button type="button" class="bar-col ${r.period === state.period ? "selected" : ""}" data-period="${r.period}"
-              title="${esc(monthLabel(r.period))}: ${money(r.total)} of ${money(r.target_total)} · ${r.paid_count}/${r.member_count} paid">
+              title="${esc(monthLabel(r.period))}: ${money(r.total)} of ${money(r.target_total)} · ${r.paid_count} contributed">
         <span class="bar-track">
           <span class="bar-target" style="bottom:${t}%"></span>
           <span class="bar" style="height:${h}%"></span>
@@ -258,12 +285,13 @@ function renderChart() {
   el.querySelectorAll(".bar-col").forEach((b) => b.addEventListener("click", () => setPeriod(b.dataset.period)));
 }
 
-const STATUS_TEXT = { paid: "Paid", partial: "Part-paid", unpaid: "Not yet" };
+// "paid" = at least one contribution logged for the month (any amount).
+const STATUS_TEXT = { paid: "Contributed", unpaid: "Not yet" };
 
 function renderStatus() {
-  const counts = { all: state.status.length, paid: 0, partial: 0, unpaid: 0 };
-  state.status.forEach((s) => counts[s.status]++);
-  $("status-filter").innerHTML = ["all", "paid", "partial", "unpaid"].map((f) =>
+  const counts = { all: state.status.length, paid: 0, unpaid: 0 };
+  state.status.forEach((s) => { if (s.status in counts) counts[s.status]++; });
+  $("status-filter").innerHTML = ["all", "paid", "unpaid"].map((f) =>
     `<button type="button" class="chip ${state.filter === f ? "active" : ""}" data-f="${f}">
        ${f === "all" ? "All" : STATUS_TEXT[f]} (${counts[f]})</button>`).join("");
   $("status-filter").querySelectorAll(".chip").forEach((c) =>
@@ -307,7 +335,6 @@ async function loadAdmin() {
     .map((m) => `<option value="${m.id}">${esc(m.full_name)}</option>`).join("");
   sel.value = keep;
   $("pay-period").value = state.period.slice(0, 7);
-  if (!$("pay-amount").value) $("pay-amount").value = state.settings.monthly_target;
   if (!$("pay-date").value) $("pay-date").value = pngToday();
 
   // payments this month
@@ -425,19 +452,79 @@ $("member-form").addEventListener("submit", async (e) => {
   refresh();
 });
 
-$("export-csv").addEventListener("click", async () => {
-  const { data, error } = await sb.from("payments")
-    .select("period, paid_on, amount, method, reference, note, receipt_path, member:members!payments_member_id_fkey(full_name, email), confirmer:members!payments_confirmed_by_fkey(full_name)")
-    .order("period").order("paid_on");
-  if (error) return fail("Export failed", error);
-  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["Month", "Member", "Email", "Amount", "Date received", "Method", "Reference", "Note", "Confirmed by", "Receipt file"].map(cell).join(",")];
-  for (const p of data) {
-    lines.push([p.period.slice(0, 7), p.member?.full_name, p.member?.email, p.amount, p.paid_on,
-      p.method, p.reference, p.note, p.confirmer?.full_name, p.receipt_path ?? ""].map(cell).join(","));
-  }
-  const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/csv" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `family-fund-payments-${pngToday()}.csv` });
+
+// ---------- reports ----------
+// PDF of monthly totals: any signed-in member (it has no individual amounts).
+// CSV of every member's contributions: admins only (the database refuses anyone else).
+function reportRange() {
+  const from = $("report-from").value, to = $("report-to").value;
+  if (!from || !to) throw new Error("Choose the first and last month for the report.");
+  if (from > to) throw new Error("The first month is after the last month.");
+  return { from: from + "-01", to: to + "-01" };
+}
+function fillReportRange() {
+  if ($("report-from").value && $("report-to").value) return;   // keep the user's choice
+  const first = state.summary[0]?.period ?? state.settings.start_month;
+  $("report-from").value = first.slice(0, 7);
+  $("report-to").value = pngToday().slice(0, 7);
+}
+function download(name, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a);
   a.click();
-  URL.revokeObjectURL(url);
-});
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+async function runReport(btn, work) {
+  btn.disabled = true;
+  msg("report-msg", "Preparing…");
+  try {
+    msg("report-msg", await work(), "ok");
+  } catch (err) {
+    console.error(err);
+    msg("report-msg", err.message ?? String(err), "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+const fileStamp = ({ from, to }) => `${from.slice(0, 7)}_to_${to.slice(0, 7)}`;
+
+$("report-pdf").addEventListener("click", (e) => runReport(e.currentTarget, async () => {
+  const range = reportRange();
+  const { data, error } = await sb.rpc("monthly_summary");
+  if (error) throw error;
+  const rows = data.filter((r) => r.period >= range.from && r.period <= range.to);
+  const PDFLib = await import(PDF_LIB_URL);
+  const bytes = await buildSummaryPdf(PDFLib, {
+    fundName: FUND_NAME,
+    currency: CURRENCY,
+    target: Number(state.settings.monthly_target),
+    rows,
+    currentPeriod: pngToday().slice(0, 7) + "-01",
+    generatedOn: fmtDate(pngToday()),
+    generatedBy: state.me.full_name,
+  });
+  download(`polume-family-fund-report-${fileStamp(range)}.pdf`, new Blob([bytes], { type: "application/pdf" }));
+  return `PDF downloaded (${rows.length} month${rows.length === 1 ? "" : "s"}).`;
+}));
+
+$("report-csv").addEventListener("click", (e) => runReport(e.currentTarget, async () => {
+  const range = reportRange();
+  const [mem, pays] = await Promise.all([
+    sb.from("members").select("id, full_name, email, active, created_at"),
+    sb.from("payments")
+      .select("member_id, period, paid_on, amount, method, reference, note, receipt_path, confirmer:members!payments_confirmed_by_fkey(full_name)"),
+  ]);
+  if (mem.error) throw mem.error;
+  if (pays.error) throw pays.error;
+  const site = location.origin + location.pathname;
+  const csv = buildMemberCsv({
+    members: mem.data,
+    payments: pays.data,
+    ...range,
+    receiptLink: (path) => `${site}?receipt=${encodeURIComponent(path)}`,
+  });
+  download(`polume-family-fund-contributions-${fileStamp(range)}.csv`, new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  return "CSV downloaded. Its receipt links open the dashboard and need an admin sign-in.";
+}));

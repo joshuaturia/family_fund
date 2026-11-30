@@ -1,10 +1,10 @@
-# Family Fund Dashboard
+# Polume Family Fund Dashboard
 
-A small, free-tier web app for tracking the family's monthly contributions (K100/month or K50/fortnight).
+A small, free-tier web app for tracking the family's contributions towards Uncle Cholai's medical costs. The family's target is a fixed **K7,000 per month in total** — it doesn't change with the number of members, and there is no set amount per person.
 
-- **Members** sign in with an email link and see: the month's total, who has paid / part-paid / not yet (no amounts), monthly totals chart, and their own payment history.
-- **Admins** also confirm payments received, see amounts per person, manage the members list, and export everything to CSV.
-- **Reminders** go out automatically at 9am PNG time on the 14th (fortnight) and 28th (end of month) to anyone who hasn't reached K100 for the month. Admins get a summary.
+- **Members** sign in with an email link and see: the month's total against the K7,000 target, who has contributed / not yet (no amounts), the monthly totals chart, their own payment history, and a downloadable PDF summary of monthly totals.
+- **Admins** are the only people who log contributions. They also see amounts per person, manage the members list, and can download a CSV of every member's contributions with receipt links.
+- **Reminders** go out automatically at 9am PNG time on the 14th (fortnight) and 28th (end of month) to every member who hasn't sent a contribution yet that month. Admins get a summary of the month against the K7,000 target.
 
 | Part | Service (free tier) |
 |---|---|
@@ -18,11 +18,12 @@ family_fund/
 ├─ docs/                      ← the website (GitHub Pages serves this folder)
 │  ├─ index.html
 │  ├─ css/styles.css
-│  └─ js/app.js, js/config.js ← put your Supabase URL + anon key in config.js
+│  └─ js/app.js, js/reports.js, js/config.js ← put your Supabase URL + anon key in config.js
 └─ supabase/
    ├─ schema.sql              ← tables, security rules, dashboard queries
    ├─ receipts.sql            ← receipt storage bucket + rules
-   ├─ cron.sql                ← reminder schedule
+   ├─ collective-target.sql   ← one-off update: fixed K7,000 family target (existing installs)
+   ├─ cron.sql                ← reminder schedule (14th and 28th)
    ├─ config.toml             ← only used by the Supabase CLI
    └─ functions/send-reminders/index.ts
 ```
@@ -45,7 +46,7 @@ Supabase's built-in email only sends to your own team account (2/hour), so famil
 2. **API Keys → Create** (full access). Copy it.
 3. In Supabase: **Authentication → Emails → SMTP Settings → Enable custom SMTP**
    - Host `smtp.resend.com`, Port `465`, Username `resend`, Password = the Resend API key
-   - Sender email e.g. `fund@yourdomain.com`, Sender name `Family Fund`
+   - Sender email e.g. `fund@yourdomain.com`, Sender name `Polume Family Fund`
 4. **Authentication → Rate Limits**: raise "emails sent per hour" to about 30.
 5. Optional: **Authentication → Emails → Templates** — edit the *Magic Link* and *Confirm signup* wording.
 
@@ -53,7 +54,7 @@ Supabase's built-in email only sends to your own team account (2/hour), so famil
 
 ### 3. Login redirect addresses
 **Authentication → URL Configuration**
-- **Site URL**: `https://YOUR-GITHUB-USERNAME.github.io/family-fund/`
+- **Site URL**: `https://joshuaturia.github.io/family_fund/`
 - **Redirect URLs**: add the same address, plus `http://127.0.0.1:5500/**` for testing in VS Code.
 
 ### 4. Try it locally in VS Code
@@ -62,18 +63,18 @@ Supabase's built-in email only sends to your own team account (2/hour), so famil
 3. Sign in with the admin email. Add a couple of members from the Admin panel and record a test payment.
 
 ### 5. Put it online (GitHub Pages)
-1. Create a new **public** repo on GitHub called `family-fund` (Pages is free for public repos; no names, emails or amounts are stored in the code — they live in Supabase).
+1. Create a new **public** repo on GitHub called `family_fund` (Pages is free for public repos; no names, emails or amounts are stored in the code — they live in Supabase).
 2. In VS Code terminal:
    ```bash
    git init
    git add .
    git commit -m "Family fund dashboard"
    git branch -M main
-   git remote add origin https://github.com/YOUR-GITHUB-USERNAME/family-fund.git
+   git remote add origin https://github.com/joshuaturia/family_fund.git
    git push -u origin main
    ```
 3. GitHub repo → **Settings → Pages** → Source *Deploy from a branch* → Branch `main`, folder `/docs` → Save.
-   After a minute the site is at `https://YOUR-GITHUB-USERNAME.github.io/family-fund/`.
+   After a minute the site is at `https://joshuaturia.github.io/family_fund/`.
 
 ### 5b. Receipt uploads
 Run `supabase/receipts.sql` once in **SQL Editor**. It creates a private storage bucket called `receipts` (free tier includes 1 GB — thousands of resized screenshots) and the rules for it:
@@ -99,7 +100,7 @@ Admins attach a screenshot/PDF when confirming a payment, or later with **Attach
 | Name | Value |
 |---|---|
 | `RESEND_API_KEY` | your Resend key |
-| `REMINDER_FROM` | `Family Fund <fund@yourdomain.com>` |
+| `REMINDER_FROM` | `Polume Family Fund <fund@yourdomain.com>` |
 | `CRON_SECRET` | a long random string (make one up, 30+ characters) |
 | `SITE_URL` | your GitHub Pages address |
 
@@ -111,7 +112,7 @@ curl -X POST https://YOUR-PROJECT-REF.supabase.co/functions/v1/send-reminders \
 ```
 It replies with how many members would be reminded. Remove `"dryRun":true` to send for real.
 
-**d. Schedule it** — **Database → Extensions**: enable `pg_cron` and `pg_net`. Then edit the two placeholders in `supabase/cron.sql` and run it in the SQL Editor.
+**d. Schedule it** — **Database → Extensions**: enable `pg_cron` and `pg_net`. Then edit the two values in step 2 of `supabase/cron.sql` and run it in the SQL Editor. It is safe to re-run and replaces any earlier reminder schedule.
 To change the days, edit the cron lines (times are UTC; 23:00 UTC = 9am PNG next day).
 
 ---
@@ -120,13 +121,21 @@ To change the days, edit the cron lines (times are UTC; 23:00 UTC = 9am PNG next
 
 - **Adding cousins**: Admin panel → *Family members* → name + email → *Add member*. They can sign in straight away. Untick *Active* for anyone who stops contributing (their history is kept).
 - **Confirming a payment**: Admin panel → choose member, the month it counts towards, amount, date received, method and receipt number → *Save payment*.
-  Two K50 fortnight payments in the same month add up to K100 = **Paid**. Anything above K0 and below K100 shows **Part-paid**.
-- **Changing the target or start month**: Table Editor → `settings` (single row).
-- **Monthly report**: the dashboard itself, or *Export all (CSV)* to open in Excel.
+  Members can give any amount. Anyone with at least one contribution logged for the month shows as **Contributed**; everyone else shows **Not yet**. All contributions add up towards the family's K7,000 for that month.
+- **Changing the target or start month**: Table Editor → `settings` (single row). `monthly_target` is the family total for the month.
+- **Reports** (dashboard → *Reports*): pick the first and last month, then
+  - *Download PDF summary* — monthly totals against the K7,000 target, months the target was met, and how many members contributed. No individual amounts, so any member can download it.
+  - *Download member CSV* (admins only) — one row per logged contribution, grouped by member, with each member's total for the report period, total since joining, and a link to the receipt if one was attached. Receipt links open the dashboard and only work for a signed-in admin. The CSV contains everyone's amounts, so keep it private.
+
+## Updating an existing install
+If your database was set up before the fixed K7,000 family target, run `supabase/collective-target.sql` once in **SQL Editor**. Then redeploy the `send-reminders` function with the new `index.ts`, and re-run `supabase/cron.sql` (after filling in step 2) so the reminders go out on the 14th and 28th.
+
+## Supported devices
+The dashboard needs a reasonably up-to-date browser: Chrome, Edge, Firefox or Samsung Internet from the last few years, or Safari on iOS 15.4 or later. On older phones the sign-in button may do nothing. If someone can't sign in, ask them to update their browser or phone, or use another device.
 
 ## How the security works
 - Only emails on the `members` list can create a login (database trigger on sign-up).
-- Row Level Security: members can only read their own payments and their own member record. Everyone's paid/unpaid status comes from `month_status()`, which never returns amounts. Only admins can insert, change or delete payments and members.
+- Row Level Security: members can only read their own payments and their own member record. Everyone's contributed / not yet status comes from `month_status()`, which never returns amounts. Only admins can insert, change or delete payments and members.
 - The anon key in `config.js` is designed to be public; the rules above are what protect the data.
 
 ## Free-tier notes
