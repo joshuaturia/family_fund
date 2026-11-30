@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Family Fund</title>
+  <title>Polume Family Fund</title>
   <link rel="stylesheet" href="css/styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="logo" id="logo-mark">P</span><span id="fund-name">Family Fund</span></div>
+    <div class="brand"><span class="logo" id="logo-mark">P</span><span id="fund-name">Polume Family Fund</span></div>
     <div id="user-box" class="user-box" hidden>
       <span id="user-name"></span>
       <span id="user-role" class="badge"></span>
@@ -55,7 +55,7 @@
           <div class="kpi-sub" id="kpi-target"></div>
         </div>
         <div class="card kpi">
-          <div class="kpi-label">Members paid in full</div>
+          <div class="kpi-label">Members contributed</div>
           <div class="kpi-value" id="kpi-paid">–</div>
           <div class="kpi-sub" id="kpi-partial"></div>
         </div>
@@ -69,7 +69,7 @@
       <div class="grid-2">
         <div class="card">
           <h2>Monthly totals</h2>
-          <p class="muted small">Bars show money collected; the line marks the monthly target. Click a bar to open that month.</p>
+          <p class="muted small">Bars show money collected; the dashed line marks the family's monthly target. Click a bar to open that month.</p>
           <div id="chart" class="chart"></div>
         </div>
         <div class="card">
@@ -89,6 +89,18 @@
         </div>
       </div>
 
+      <div class="card">
+        <h2>Reports</h2>
+        <p class="muted small">Download a report for any range of months. The PDF shows monthly totals against the family's monthly target, with no individual amounts.<span class="admin-only"> The CSV lists every member's logged contributions, their totals and receipt links (admins only — keep it private).</span></p>
+        <div class="row report-row">
+          <label>From <input type="month" id="report-from" required></label>
+          <label>To <input type="month" id="report-to" required></label>
+          <button id="report-pdf" class="btn primary" type="button">Download PDF summary</button>
+          <button id="report-csv" class="btn ghost admin-only" type="button">Download member CSV</button>
+        </div>
+        <p id="report-msg" class="msg" role="status"></p>
+      </div>
+
       <!-- Admin only -->
       <section id="admin" hidden>
         <h2 class="section-title">Admin</h2>
@@ -99,7 +111,7 @@
               <label>Family member <select id="pay-member" required></select></label>
               <div class="row">
                 <label>Counts towards month <input type="month" id="pay-period" required></label>
-                <label>Amount (K) <input type="number" id="pay-amount" min="1" step="0.01" required></label>
+                <label>Amount (K) <input type="number" id="pay-amount" min="1" step="0.01" required placeholder="e.g. 500"></label>
               </div>
               <div class="row">
                 <label>Date received <input type="date" id="pay-date" required></label>
@@ -123,7 +135,6 @@
           <div class="card">
             <div class="card-head">
               <h3>Payments for <span id="admin-month"></span></h3>
-              <button id="export-csv" class="btn ghost small" type="button">Export all (CSV)</button>
             </div>
             <div class="table-wrap">
               <table>

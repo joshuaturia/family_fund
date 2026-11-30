@@ -7,5 +7,5 @@ export const SUPABASE_ANON_KEY =
 export const CURRENCY = "K";
 
 // Branding shown in the header and browser tab.
-export const FUND_NAME = "Family Fund";
+export const FUND_NAME = "Polume Family Fund";
 export const LOGO_TEXT = "P";   // 1–2 letters inside the square logo
