@@ -4,12 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Polume Family Fund</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="css/styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="logo" id="logo-mark">P</span><span id="fund-name">Polume Family Fund</span></div>
+    <nav id="month-nav" class="month-nav" aria-label="Month" hidden>
+      <button id="prev-month" class="btn ghost" type="button" aria-label="Previous month">‹</button>
+      <input type="month" id="month-pick" aria-label="Choose month">
+      <button id="next-month" class="btn ghost" type="button" aria-label="Next month">›</button>
+    </nav>
     <div id="user-box" class="user-box" hidden>
       <span id="user-name"></span>
       <span id="user-role" class="badge"></span>
@@ -39,16 +47,12 @@
     <!-- Dashboard -->
     <section id="view-dash" hidden>
       <div class="toolbar">
+        <p class="muted">Supporting Uncle Cholai's dialysis</p>
         <h1 id="month-title">This month</h1>
-        <div class="month-nav">
-          <button id="prev-month" class="btn ghost" type="button" aria-label="Previous month">‹</button>
-          <input type="month" id="month-pick" aria-label="Choose month">
-          <button id="next-month" class="btn ghost" type="button" aria-label="Next month">›</button>
-        </div>
       </div>
 
       <div class="kpis">
-        <div class="card kpi">
+        <div class="card kpi kpi-main">
           <div class="kpi-label">Collected this month</div>
           <div class="kpi-value" id="kpi-collected">–</div>
           <div class="meter"><span id="kpi-meter"></span></div>
@@ -121,12 +125,12 @@
                   </select>
                 </label>
               </div>
-              <label>Reference / receipt no. <input type="text" id="pay-ref" placeholder="optional"></label>
+              <label>Reference / receipt no. <input type="text" id="pay-ref" placeholder="Optional"></label>
               <label>Receipt screenshot or PDF
                 <input type="file" id="pay-file" accept="image/*,application/pdf">
                 <span class="hint">Optional. Photos and screenshots are resized before upload (max 5 MB).</span>
               </label>
-              <label>Note <input type="text" id="pay-note" placeholder="optional"></label>
+              <label>Note <input type="text" id="pay-note" placeholder="Optional"></label>
               <button class="btn primary" type="submit">Save payment</button>
             </form>
             <p id="pay-msg" class="msg" role="status"></p>
